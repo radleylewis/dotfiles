@@ -1,5 +1,5 @@
 # Custom database location
-db_path = ~/Projects/zhli/.zhli/data.db
+db_path = ~/Documents/Notes/study/languages/chinese/db/data.db
 
 # Cards per review session (default: 50)
 session_limit = 25

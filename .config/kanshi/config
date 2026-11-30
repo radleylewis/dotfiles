@@ -3,6 +3,9 @@
 # Each profile also moves sound to match (monitor speakers when docked, laptop otherwise).
 
 # ── Laptop only ──────────────────────────────────────────────────────
+# The laptop panel sits at 0,2160, not 0,0: qtile 0.37.1 keeps a switched-off output
+# at its last position and picks the screen for rofi/mako by position alone, so a
+# disabled panel at 0,0 would steal them from the docked monitor (also at 0,0).
 
 # ThinkPad T480 (1920x1080@60Hz panel), matched by panel ID so it wins here
 profile t480 {
@@ -10,7 +13,7 @@ profile t480 {
         enable
         mode 1920x1080@60Hz
         scale 1
-        position 0,0
+        position 0,2160
     }
     exec $HOME/.config/rofi/scripts/audio-output --switch analog
 }
@@ -21,7 +24,7 @@ profile laptop {
         enable
         mode 2560x1440@120Hz
         scale 1.5
-        position 0,0
+        position 0,2160
     }
     exec $HOME/.config/rofi/scripts/audio-output --switch analog
 }

@@ -192,11 +192,21 @@ def toggle_wifi() -> None:
 
 
 def connect_existing_network(network: WifiNetwork) -> None:
-    result = subprocess.run(
-        ["nmcli", "connection", "up", "id", network.ssid],
-        capture_output=True,
-        text=True,
-    )
+    cmd = ["nmcli", "connection", "up", "id", network.ssid]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+
+    # saved profile has no (or a stale) password: ask, store it, retry
+    if result.returncode != 0 and "Secrets were required" in result.stderr:
+        pwd = prompt_for_password(network.ssid)
+        if not pwd:  # prompt cancelled
+            return
+        subprocess.run(
+            ["nmcli", "connection", "modify", "id", network.ssid, "wifi-sec.psk", pwd],
+            capture_output=True,
+            text=True,
+        )
+        result = subprocess.run(cmd, capture_output=True, text=True)
+
     _notify_result(result, f"Connected to Wi-Fi network: {network.ssid}")
 
 

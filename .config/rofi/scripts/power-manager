@@ -13,7 +13,7 @@ yes_icon = ""
 no_icon = ""
 
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-LOCKSCREEN_WALLPAPER = f"{CONFIG_DIR}/qtile/assets/wallpapers/lock_screen.jpg"
+IS_DOCKED = f"{CONFIG_DIR}/qtile/scripts/is-docked.sh"
 
 
 def get_uptime() -> str:
@@ -102,15 +102,19 @@ def power():
     selected = main_menu()
 
     action_map = {
-        lock_icon: ["swaylock", "-i", LOCKSCREEN_WALLPAPER],
+        # (the lock wallpaper comes from ~/.config/swaylock/config)
+        lock_icon: ["swaylock"],
         # Lock first (-f returns once locked), then suspend immediately. Use loginctl
         # (not zzz) so elogind's SuspendState=freeze (s2idle) applies; S3 won't resume.
+        # While docked, only lock: after waking, the reconnecting monitor leaves the lock
+        # screen without keyboard input (see is-docked.sh).
         sleep_icon: [
             "sh",
             "-c",
-            'swaylock -f -i "$1" && loginctl suspend',
+            'if "$1"; then swaylock -f && notify-send "Docked" "Locked instead of suspending"; '
+            'else swaylock -f && loginctl suspend; fi',
             "sh",
-            LOCKSCREEN_WALLPAPER,
+            IS_DOCKED,
         ],
         # End the qtile session cleanly instead of SIGKILLing every user process.
         logout_icon: ["qtile", "cmd-obj", "-o", "cmd", "-f", "shutdown"],

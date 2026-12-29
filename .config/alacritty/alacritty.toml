@@ -1,23 +1,24 @@
-[env]
-TERM = "xterm-256color"
+# TERM is left as alacritty's own ("alacritty"), which supports curly underlines
+# (nvim diagnostics) that xterm-256color lacks. ssh falls back to xterm-256color for
+# servers without alacritty's terminfo (see ~/.config/zsh/local.zsh).
 
 [font]
 size = 14
 
 [font.normal]
-family = "FiraCode Nerd Font"
+family = "JetBrainsMono Nerd Font"
 style = "Regular"
 
 [font.bold]
-family = "FiraCode Nerd Font"
+family = "JetBrainsMono Nerd Font"
 style = "Bold"
 
 [font.italic]
-family = "FiraCode Nerd Font"
+family = "JetBrainsMono Nerd Font"
 style = "Italic"
 
 [font.bold_italic]
-family = "FiraCode Nerd Font"
+family = "JetBrainsMono Nerd Font"
 style = "Bold Italic"
 
 [window]

@@ -35,3 +35,6 @@ text-clear-color=e2c779
 inside-caps-lock-color=1b1e37cc
 ring-caps-lock-color=e2c779
 text-caps-lock-color=e2c779
+
+# lock wallpaper (every swaylock call picks this up, so scripts pass no -i)
+image=/home/rad/.config/qtile/assets/wallpapers/lock_screen.jpg

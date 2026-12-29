@@ -1,0 +1,9 @@
+/* electric palette (same as the qtile bar), selected by ~/.config/qtile/scripts/theme.sh */
+* {
+  urgent: #f6719b;
+  active: #00bfff;
+  bg: #1b1e37;
+  bg-alt: #030b1e;
+  fg: #e1e1e2;
+  fg-alt: #00bfff;
+}

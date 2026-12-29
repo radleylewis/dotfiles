@@ -3,7 +3,7 @@
 /*
  * ROFI colours
  *
- * Inspired by nightfox
+ * Same palette as the qtile bar (assets/constants.py)
  */
 
 

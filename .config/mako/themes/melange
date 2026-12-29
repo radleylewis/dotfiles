@@ -1,0 +1,30 @@
+# melange palette (same as the qtile bar), selected by ~/.config/qtile/scripts/theme.sh
+background-color=#292522
+text-color=#ece1d7
+border-color=#EBC06D
+format=<span color="#EBC06D"><b>%s</b></span>\n%b
+
+[urgency=critical]
+border-color=#d47766
+background-color=#201c19
+format=<span color="#d47766"><b>%s</b></span>\n%b
+
+[summary="Volume"]
+border-color=#85b695
+format=<span color="#85b695"><b>%s</b></span>\n%b
+
+[summary="Volume" urgency=critical]
+border-color=#d47766
+format=<span color="#d47766"><b>%s</b></span>\n%b
+
+[summary="Volume" body~="Muted"]
+border-color=#e49b5d
+format=<span color="#e49b5d"><b>%s</b></span>\n%b
+
+[app-name="brightness-control"]
+border-color=#cf9bc2
+format=<span color="#cf9bc2"><b>%s</b></span>\n%b
+
+[summary="Microphone" urgency=normal]
+border-color=#e49b5d
+format=<span color="#e49b5d"><b>%s</b></span>\n%b

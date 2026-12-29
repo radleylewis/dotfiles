@@ -7,6 +7,11 @@ import sys
 from typing import List, Optional
 from dataclasses import dataclass
 
+import gi
+
+gi.require_version("NM", "1.0")
+from gi.repository import GLib, NM  # noqa: E402
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 
 from utils import ROFI_DIR, notify  # noqa: E402
@@ -23,6 +28,7 @@ new_icon = "󰐕"
 
 NOTIFY_TITLE = f"{wifi_enable}  WiFi Manager"
 TOGGLE_WIFI = "TOGGLE_WIFI"
+HIDDEN = "HIDDEN"
 BACK = "BACK"
 CONNECT = "CONNECT"
 FORGET = "FORGET"
@@ -150,6 +156,10 @@ def show_wifi_networks():
         # map label -> real ssid
         options[label] = network.ssid
 
+    # last, so -selected-row 1 still lands on the first network
+    if wifi_enabled:
+        options[f"{new_icon}  Hidden network"] = HIDDEN
+
     result = subprocess.run(
         [
             "rofi",
@@ -174,9 +184,9 @@ def show_wifi_networks():
     if selection is None:  # free text typed that isn't in the list
         return None, wifi_networks
 
-    # Toggle selected
-    if selection == TOGGLE_WIFI:
-        return TOGGLE_WIFI, wifi_networks
+    # Toggle or hidden network selected
+    if selection in (TOGGLE_WIFI, HIDDEN):
+        return selection, wifi_networks
 
     # Network selected → return actual WifiNetwork object
     return wifi_networks[selection], wifi_networks
@@ -191,6 +201,84 @@ def toggle_wifi() -> None:
         notify(title=NOTIFY_TITLE, message="Enabling Wi-Fi")
 
 
+def _wait(start, finish):
+    """Run an async libnm call to completion (start(callback) begins it)."""
+    loop = GLib.MainLoop()
+    out = {}
+
+    def callback(source, result, *_):
+        try:
+            out["value"] = finish(result) if source is None else finish(source, result)
+        except GLib.Error as e:
+            out["error"] = e.message
+        loop.quit()
+
+    start(callback)
+    loop.run()
+    if "error" in out:
+        raise RuntimeError(out["error"])
+    return out.get("value")
+
+
+def save_wifi_password(ssid: str, password: str, security: Optional[str] = None, hidden: bool = False) -> None:
+    """Store a Wi-Fi password in NetworkManager over D-Bus (libnm), so it never appears in
+    a command line, where any process could read it (ps, /proc/*/cmdline)."""
+    # WPA3-only networks need SAE; WPA2 (and WPA2/WPA3 mixed) networks take a PSK
+    key_mgmt = "sae" if security and "WPA3" in security and "WPA2" not in security else "wpa-psk"
+    client = NM.Client.new(None)
+    existing = client.get_connection_by_id(ssid)
+    if existing is not None:
+        sec = existing.get_setting_wireless_security()
+        if sec is None:
+            sec = NM.SettingWirelessSecurity.new()
+            existing.add_setting(sec)
+        if security:  # keep the saved key management unless the scan says otherwise
+            sec.set_property(NM.SETTING_WIRELESS_SECURITY_KEY_MGMT, key_mgmt)
+        sec.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, password)
+        _wait(
+            lambda cb: existing.commit_changes_async(True, None, cb),
+            lambda src, res: src.commit_changes_finish(res),
+        )
+        return
+
+    conn = NM.SimpleConnection.new()
+    s_con = NM.SettingConnection.new()
+    s_con.set_property(NM.SETTING_CONNECTION_ID, ssid)
+    s_con.set_property(NM.SETTING_CONNECTION_UUID, NM.utils_uuid_generate())
+    s_con.set_property(NM.SETTING_CONNECTION_TYPE, NM.SETTING_WIRELESS_SETTING_NAME)
+    s_wifi = NM.SettingWireless.new()
+    s_wifi.set_property(NM.SETTING_WIRELESS_SSID, GLib.Bytes.new(ssid.encode()))
+    s_wifi.set_property(NM.SETTING_WIRELESS_MODE, "infrastructure")
+    s_wifi.set_property(NM.SETTING_WIRELESS_HIDDEN, hidden)
+    sec = NM.SettingWirelessSecurity.new()
+    sec.set_property(NM.SETTING_WIRELESS_SECURITY_KEY_MGMT, key_mgmt)
+    sec.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, password)
+    s_ip4 = NM.SettingIP4Config.new()
+    s_ip4.set_property(NM.SETTING_IP_CONFIG_METHOD, "auto")
+    s_ip6 = NM.SettingIP6Config.new()
+    s_ip6.set_property(NM.SETTING_IP_CONFIG_METHOD, "auto")
+    for setting in (s_con, s_wifi, sec, s_ip4, s_ip6):
+        conn.add_setting(setting)
+    _wait(
+        lambda cb: client.add_connection_async(conn, True, None, cb),
+        lambda src, res: src.add_connection_finish(res),
+    )
+
+
+def _connect_with_password(ssid: str, password: str, security: Optional[str], hidden: bool = False) -> subprocess.CompletedProcess:
+    """Save the password, then activate. A new profile that fails to connect (e.g. wrong
+    password) is deleted again, as `nmcli device wifi connect` would."""
+    is_new = NM.Client.new(None).get_connection_by_id(ssid) is None
+    try:
+        save_wifi_password(ssid, password, security, hidden)
+    except RuntimeError as e:
+        return subprocess.CompletedProcess([], 1, "", str(e))
+    result = subprocess.run(["nmcli", "connection", "up", "id", ssid], capture_output=True, text=True)
+    if result.returncode != 0 and is_new:
+        subprocess.run(["nmcli", "connection", "delete", "id", ssid], capture_output=True)
+    return result
+
+
 def connect_existing_network(network: WifiNetwork) -> None:
     cmd = ["nmcli", "connection", "up", "id", network.ssid]
     result = subprocess.run(cmd, capture_output=True, text=True)
@@ -200,47 +288,53 @@ def connect_existing_network(network: WifiNetwork) -> None:
         pwd = prompt_for_password(network.ssid)
         if not pwd:  # prompt cancelled
             return
-        subprocess.run(
-            ["nmcli", "connection", "modify", "id", network.ssid, "wifi-sec.psk", pwd],
-            capture_output=True,
-            text=True,
-        )
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = _connect_with_password(network.ssid, pwd, network.security)
 
     _notify_result(result, f"Connected to Wi-Fi network: {network.ssid}")
 
 
+def prompt_text(prompt: str, password: bool = False) -> str:
+    """Single-line rofi prompt; returns "" on Esc."""
+    cmd = ["rofi", "-dmenu"]
+    if password:
+        cmd.append("-password")
+    # no auto-cancel (share.rasi's 10s timeout): wait for Enter or Esc
+    cmd += ["-timeout-delay", "0", "-p", prompt, "-theme", f"{ROFI_DIR}/password.rasi"]
+    return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+
+
 def prompt_for_password(ssid: str) -> str:
-    password = subprocess.run(
-        [
-            "rofi",
-            "-dmenu",
-            "-password",
-            "-p",
-            f"{shut_lock} Enter Password for {ssid}:",
-            "-theme",
-            f"{ROFI_DIR}/password.rasi",
-        ],
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    return password
+    return prompt_text(f"{shut_lock} Enter Password for {ssid}:", password=True)
+
+
+def connect_hidden_network() -> None:
+    ssid = prompt_text(f"{new_icon} Hidden network name (SSID):")
+    if not ssid:
+        return
+    pwd = prompt_text(f"{shut_lock} Password for {ssid} (empty if open):", password=True)
+    if pwd:
+        result = _connect_with_password(ssid, pwd, None, hidden=True)
+    else:
+        result = subprocess.run(
+            ["nmcli", "device", "wifi", "connect", ssid, "hidden", "yes"],
+            capture_output=True,
+            text=True,
+        )
+    _notify_result(result, f"Connected to hidden Wi-Fi network: {ssid}")
 
 
 def connect_new_network(network: WifiNetwork) -> None:
-    cmd = ["nmcli", "device", "wifi", "connect", network.ssid]
-
     if _is_secured(network.security):
         pwd = prompt_for_password(network.ssid)
         if not pwd:  # prompt cancelled
             return
-        cmd += ["password", pwd]
-
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-    )
+        result = _connect_with_password(network.ssid, pwd, network.security)
+    else:
+        result = subprocess.run(
+            ["nmcli", "device", "wifi", "connect", network.ssid],
+            capture_output=True,
+            text=True,
+        )
     _notify_result(result, f"Connected to new Wi-Fi network: {network.ssid}")
 
 
@@ -311,6 +405,8 @@ def wifi_manager() -> None:
     selection, networks = show_wifi_networks()
     if selection == TOGGLE_WIFI:
         toggle_wifi()
+    elif selection == HIDDEN:
+        connect_hidden_network()
     elif isinstance(selection, WifiNetwork):
         show_selected_network(selection, networks)
 

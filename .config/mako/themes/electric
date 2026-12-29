@@ -1,0 +1,30 @@
+# electric palette (same as the qtile bar), selected by ~/.config/qtile/scripts/theme.sh
+background-color=#1b1e37
+text-color=#e1e1e2
+border-color=#00BFFF
+format=<span color="#00BFFF"><b>%s</b></span>\n%b
+
+[urgency=critical]
+border-color=#f6719b
+background-color=#030b1e
+format=<span color="#f6719b"><b>%s</b></span>\n%b
+
+[summary="Volume"]
+border-color=#7ee787
+format=<span color="#7ee787"><b>%s</b></span>\n%b
+
+[summary="Volume" urgency=critical]
+border-color=#f6719b
+format=<span color="#f6719b"><b>%s</b></span>\n%b
+
+[summary="Volume" body~="Muted"]
+border-color=#e2c779
+format=<span color="#e2c779"><b>%s</b></span>\n%b
+
+[app-name="brightness-control"]
+border-color=#c792ea
+format=<span color="#c792ea"><b>%s</b></span>\n%b
+
+[summary="Microphone" urgency=normal]
+border-color=#e2c779
+format=<span color="#e2c779"><b>%s</b></span>\n%b

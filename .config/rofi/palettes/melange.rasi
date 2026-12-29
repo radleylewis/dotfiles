@@ -1,0 +1,9 @@
+/* melange palette (same as the qtile bar), selected by ~/.config/qtile/scripts/theme.sh */
+* {
+  urgent: #d47766;
+  active: #ebc06d;
+  bg: #292522;
+  bg-alt: #201c19;
+  fg: #ece1d7;
+  fg-alt: #ebc06d;
+}

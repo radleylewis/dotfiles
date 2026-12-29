@@ -10,7 +10,6 @@ These are my dotfiles for use on arch and ubuntu based linux distributions. My s
 - tmux
 - alacritty
 - rofi
-- lf
 - brave
 - mako
 
